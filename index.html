@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Nexora - Social Media</title>
+<style>
+/* Body & header */
+body {margin:0;font-family:Arial,sans-serif;background:#e9ebee;}
+header {background:#4267B2;color:#fff;padding:15px;text-align:center;position:sticky;top:0;z-index:10;box-shadow:0 2px 5px rgba(0,0,0,0.2);}
+header h2 {margin:0;font-size:24px;}
+.search-bar input {width:80%;padding:8px;border-radius:20px;border:1px solid #ccc;margin-top:10px;}
+
+/* Login page */
+.login-box {width:300px;margin:100px auto;background:#fff;padding:25px;border-radius:15px;box-shadow:0 5px 25px rgba(0,0,0,0.2);}
+.login-box input, .login-box button {display:block;width:100%;padding:12px;margin:10px 0;border-radius:10px;border:1px solid #ccc;font-size:14px;}
+.login-box button {background:#4267B2;color:#fff;border:none;cursor:pointer;transition:0.3s;}
+.login-box button:hover {background:#365899;}
+
+/* Create post */
+.create-post {background:#fff;margin:20px auto;padding:15px;border-radius:15px;box-shadow:0 5px 20px rgba(0,0,0,0.1);width:90%;max-width:600px;}
+.create-post textarea {width:100%;height:60px;padding:10px;border-radius:10px;border:1px solid #ccc;margin-bottom:10px;font-size:14px;}
+.create-post input[type=file]{margin-bottom:10px;}
+.create-post button {background:#4267B2;color:#fff;border:none;padding:10px 20px;border-radius:10px;cursor:pointer;transition:0.3s;}
+.create-post button:hover {background:#365899;}
+
+/* Posts */
+#postsContainer {width:90%;max-width:600px;margin:0 auto;}
+.post-card {background:#fff;margin:15px 0;padding:15px;border-radius:15px;box-shadow:0 5px 20px rgba(0,0,0,0.1);transition:0.3s;}
+.post-card:hover {box-shadow:0 8px 25px rgba(0,0,0,0.2);}
+.post-header {display:flex;align-items:center;margin-bottom:10px;}
+.post-header img {width:45px;height:45px;border-radius:50%;margin-right:10px;}
+.post-card img, .post-card video {max-width:100%;border-radius:10px;margin-top:10px;display:block;}
+.post-card video {max-height:300px;}
+.post-actions {margin-top:10px;}
+.post-actions button {margin-right:10px;padding:6px 12px;border:none;border-radius:8px;cursor:pointer;background:#f0f2f5;transition:0.3s;font-size:14px;}
+.post-actions button:hover {background:#e4e6e9;}
+.comments {margin-top:10px;padding-left:10px;}
+.comment {background:#f0f2f5;padding:6px 10px;margin:5px 0;border-radius:10px;display:flex;align-items:center;font-size:13px;}
+.comment img {width:25px;height:25px;border-radius:50%;margin-right:8px;}
+</style>
+</head>
+<body>
+
+<!-- Login Page -->
+<div id="loginPage">
+  <div class="login-box">
+    <h1>Welcome to Nexora</h1>
+    <input type="text" id="username" placeholder="Enter Username">
+    <input type="password" id="password" placeholder="Enter Password">
+    <input type="file" id="profilePicUpload" accept="image/*">
+    <button onclick="login()">Login</button>
+  </div>
+</div>
+
+<!-- Main App -->
+<div id="mainApp" style="display:none;">
+  <header>
+    <h2>Nexora</h2>
+    <div class="search-bar">
+      <input type="text" id="searchInput" placeholder="Search posts by username..." oninput="searchPosts()">
+    </div>
+  </header>
+
+  <!-- Create Post -->
+  <div class="create-post">
+    <textarea id="postText" placeholder="What's on your mind?"></textarea>
+    <input type="file" id="mediaUpload" accept="image/*,video/*">
+    <button onclick="createPost()">Post</button>
+  </div>
+
+  <!-- Posts -->
+  <div id="postsContainer"></div>
+</div>
+
+<script>
+// JSONBin Setup
+const BIN_ID = "68dec20fae596e708f03ecb8";
+const API_KEY = "$2a$10$uSs2WPfr10ndfOZqoYyjbeNiUuMjNNW4hFVTWEGAyaiALNhBH0scW";
+const API_URL = `https://api.jsonbin.io/v3/b/${BIN_ID}`;
+
+let currentUser = null;
+let posts = [];
+
+// Fetch posts from JSONBin
+async function fetchPosts() {
+  try {
+    const res = await fetch(API_URL, { headers: { "X-Master-Key": API_KEY } });
+    const data = await res.json();
+    posts = data.record.posts || [];
+    renderPosts();
+  } catch(e) { console.error("Failed to fetch posts:", e); }
+}
+
+// Save posts to JSONBin
+async function savePosts() {
+  try {
+    await fetch(API_URL, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", "X-Master-Key": API_KEY },
+      body: JSON.stringify({ posts })
+    });
+  } catch(e) { console.error("Failed to save posts:", e); }
+}
+
+// Login
+function login(){
+  const username = document.getElementById('username').value.trim();
+  const password = document.getElementById('password').value.trim();
+  const profileFile = document.getElementById('profilePicUpload').files[0];
+
+  if(username==="" || password===""){ alert("Enter username and password!"); return; }
+
+  if(profileFile){
+    const reader = new FileReader();
+    reader.onload = function(e){
+      currentUser = { username, password, profilePic: e.target.result };
+      document.getElementById('loginPage').style.display="none";
+      document.getElementById('mainApp').style.display="block";
+      fetchPosts();
+    };
+    reader.readAsDataURL(profileFile);
+  } else {
+    currentUser = { username, password, profilePic: "https://via.placeholder.com/45" };
+    document.getElementById('loginPage').style.display="none";
+    document.getElementById('mainApp').style.display="block";
+    fetchPosts();
+  }
+}
+
+// Create a post
+function createPost(){
+  const text = document.getElementById('postText').value.trim();
+  const file = document.getElementById('mediaUpload').files[0];
+  if(text==="" && !file){ alert("Write something or upload media"); return; }
+
+  let newPost = {
+    id: Date.now(),
+    author: currentUser.username,
+    profilePic: currentUser.profilePic,
+    text: text,
+    image: null,
+    video: null,
+    comments: [],
+    likes: [],
+    dislikes: [],
+    timestamp: new Date()
+  };
+
+  if(file){
+    const reader = new FileReader();
+    reader.onload = async function(e){
+      if(file.type.startsWith("image")) newPost.image = e.target.result;
+      if(file.type.startsWith("video")) newPost.video = e.target.result;
+      posts.unshift(newPost);
+      await savePosts();
+      fetchPosts();
+    };
+    reader.readAsDataURL(file);
+  } else {
+    posts.unshift(newPost);
+    savePosts().then(fetchPosts);
+  }
+
+  document.getElementById('postText').value = "";
+  document.getElementById('mediaUpload').value = "";
+}
+
+// Likes & Dislikes
+function likePost(id){
+  let post = posts.find(p=>p.id===id);
+  if(!post.likes.includes(currentUser.username)){
+    post.likes.push(currentUser.username);
+    post.dislikes = post.dislikes.filter(u=>u!==currentUser.username);
+    savePosts().then(fetchPosts);
+  }
+}
+
+function dislikePost(id){
+  let post = posts.find(p=>p.id===id);
+  if(!post.dislikes.includes(currentUser.username)){
+    post.dislikes.push(currentUser.username);
+    post.likes = post.likes.filter(u=>u!==currentUser.username);
+    savePosts().then(fetchPosts);
+  }
+}
+
+// Comment
+function commentPost(id){
+  let text = prompt("Write a comment:");
+  if(text){
+    let post = posts.find(p=>p.id===id);
+    post.comments.push({ user:currentUser.username, text, pic:currentUser.profilePic });
+    savePosts().then(fetchPosts);
+  }
+}
+
+// Search posts
+function searchPosts(){
+  const term = document.getElementById('searchInput').value.toLowerCase();
+  const container = document.getElementById('postsContainer');
+  container.innerHTML = "";
+  posts.filter(p=>p.author.toLowerCase().includes(term)).forEach(renderSinglePost);
+}
+
+// Render posts
+function renderPosts(){
+  const container = document.getElementById('postsContainer');
+  container.innerHTML="";
+  posts.forEach(renderSinglePost);
+}
+
+function renderSinglePost(post){
+  const container = document.getElementById('postsContainer');
+  const card = document.createElement('div');
+  card.className = "post-card";
+  card.innerHTML = `
+    <div class="post-header">
+      <img src="${post.profilePic}"><strong>${post.author}</strong>
+    </div>
+    ${post.text?`<p>${post.text}</p>`:""}
+    ${post.image?`<img src="${post.image}">`:""}
+    ${post.video?`<video src="${post.video}" controls></video>`:""}
+    <div class="post-actions">
+      <button onclick="likePost(${post.id})">👍 ${post.likes.length}</button>
+      <button onclick="dislikePost(${post.id})">👎 ${post.dislikes.length}</button>
+      <button onclick="commentPost(${post.id})">💬 Comment</button>
+    </div>
+    <div class="comments" id="comments-${post.id}">
+      ${post.comments.map(c=>`<div class="comment"><img src="${c.pic}"> <strong>${c.user}:</strong> ${c.text}</div>`).join("")}
+    </div>
+  `;
+  container.appendChild(card);
+}
+</script>
+</body>
+</html>
